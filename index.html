@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Афіша культурних подій міста</title>
+  <title>Афіша культурних подій міста — SPA</title>
   <link rel="stylesheet" href="css/style.css">
   <script src="js/app.js" defer></script>
 </head>
@@ -11,87 +11,21 @@
 
   <header class="site-header">
     <div class="container header-container">
-      <h1 class="site-logo">Афіша культурних подій</h1>
+      <h1 class="site-logo">
+        <a href="#/" data-link class="logo-link">Афіша культурних подій</a>
+      </h1>
       <nav aria-label="Головна навігація" class="main-nav">
         <ul class="nav-list">
-          <li><a href="#filters">Фільтри</a></li>
-          <li><a href="#add-event-section">Додати подію</a></li>
-          <li><a href="#events">Події</a></li>
-          <li><a href="#saved-events-section">Обрані (IndexedDB)</a></li>
+          <li><a href="#/" data-link class="nav-link" data-route="/">Найближчі події</a></li>
+          <li><a href="#/saved" data-link class="nav-link" data-route="/saved">Обрані (IndexedDB)</a></li>
         </ul>
       </nav>
     </div>
   </header>
 
-  <div class="container page-layout">
-    <main class="main-content">
-      <section id="filters" class="section-filters">
-        <h2>Фільтр подій за категорією</h2>
-        <div id="category-filters" class="filter-buttons">
-          <button type="button" class="btn-filter active" data-filter="all">Усі події</button>
-          <button type="button" class="btn-filter" data-filter="concert">Концерти</button>
-          <button type="button" class="btn-filter" data-filter="theatre">Театр</button>
-          <button type="button" class="btn-filter" data-filter="exhibition">Виставки / Свята</button>
-        </div>
-      </section>
-
-      <section id="add-event-section" class="section-add-event">
-        <h2>Додати нову подію в афішу</h2>
-        <form id="add-event-form" class="filter-form" novalidate>
-          <div class="form-group">
-            <label for="event-title">Назва заходу (мін. 3 символи):</label>
-            <input 
-              type="text" 
-              id="event-title" 
-              name="title" 
-              required 
-              pattern=".{3,}" 
-              placeholder="Наприклад: Вечір джазу"
-            >
-            <span class="error-message" id="title-error" aria-live="polite"></span>
-          </div>
-
-          <div class="form-group">
-            <label for="event-category">Категорія заходу:</label>
-            <select id="event-category" name="category" required>
-              <option value="" disabled selected>Оберіть категорію</option>
-              <option value="concert">Концерт</option>
-              <option value="theatre">Театр</option>
-              <option value="exhibition">Виставка / Свято</option>
-            </select>
-          </div>
-
-          <div class="form-group">
-            <label for="event-date">Дата проведення:</label>
-            <input type="date" id="event-date" name="date" required>
-          </div>
-
-          <button type="submit" class="btn-submit">Додати в афішу</button>
-        </form>
-      </section>
-
-      <section id="events" class="section-events">
-        <div class="events-header-bar">
-          <h2>Найближчі події</h2>
-          <div class="events-controls">
-            <button type="button" id="btn-toggle-anim" class="btn-anim-control">Пауза анімації</button>
-            <button type="button" id="btn-reload" class="btn-reload">Оновити афішу з сервера</button>
-          </div>
-        </div>
-
-        <p id="events-count" class="events-summary">Кількість подій: 0</p>
-        <div id="status-message" class="status-message" role="status" aria-live="polite"></div>
-        
-        <div id="events-list" class="events-grid"></div>
-      </section>
-    </main>
-
-    <aside id="saved-events-section" class="selected-event">
-      <h2>Обрані події (IndexedDB)</h2>
-      <p id="saved-count" class="saved-summary">Збережено подій: 0</p>
-      <div id="db-error-message" class="status-message error" role="alert"></div>
-      <ul id="saved-events-list" class="saved-list"></ul>
-    </aside>
+  <div class="container single-column-layout">
+    <!-- Єдиний контейнер для клієнтського рендерингу маршрутів SPA -->
+    <main id="app" class="main-content" aria-live="polite"></main>
   </div>
 
   <footer class="site-footer">
