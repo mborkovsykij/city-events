@@ -1,6 +1,8 @@
-console.log('js/app.js підключено (SPA-режим)');
+console.log('js/app.js підключено (SPA + локальний Node.js API)');
 
-const API_URL = 'https://date.nager.at/api/v3/PublicHolidays/2026/UA';
+// Перемикання fetch на власний локальний ендпоінт Node.js / Express (Практикум 14, Варіант 5)
+const API_URL = '/api/events';
+
 const LS_SAVED_KEY = 'savedEvents_v5';
 const LS_MIGRATED_FLAG = 'savedEvents_migrated';
 const DB_NAME = 'EventsPosterDB';
@@ -8,7 +10,7 @@ const DB_VERSION = 1;
 const STORE_NAME = 'savedEvents';
 const HORIZON_DAYS = 90;
 
-// Кеш подій у пам'яті: дозволяє відкривати /events/:id без повторного fetch-запиту (Варіант 5)
+// Кеш подій у пам'яті: дозволяє відкривати /events/:id без повторного fetch-запиту
 let events = [];
 let isDataLoaded = false;
 let savedEventsCache = [];
@@ -140,7 +142,7 @@ async function toggleFavoriteEvent(eventItem) {
 }
 
 // =========================================================================
-// Розрахунок прогрес-індикатора та повторно використовуваний рендер карток (ПР 7 + ПР 12)
+// Розрахунок прогрес-індикатора та повторно використовуваний рендер карток
 // =========================================================================
 
 function calculateEventCountdown(rawDate) {
@@ -171,7 +173,6 @@ function calculateEventCountdown(rawDate) {
   };
 }
 
-// Повторно використовувана функція рендерингу списку карток у переданий DOM-контейнер
 function renderEventsGrid(container, items, onAfterFavoriteChange) {
   container.innerHTML = '';
 
@@ -241,7 +242,6 @@ function renderEventsGrid(container, items, onAfterFavoriteChange) {
     const descPara = document.createElement('p');
     descPara.textContent = item.description || 'Загальноміська культурна подія.';
 
-    // Прогрес-індикатор «днів до події» (ПР 12)
     const progressWrap = document.createElement('div');
     progressWrap.classList.add('days-progress');
 
@@ -269,7 +269,6 @@ function renderEventsGrid(container, items, onAfterFavoriteChange) {
       fillDiv.style.width = `${countdown.percent}%`;
     });
 
-    // Панель дій картки: перехід на SPA-маршрут /events/:id та додавання в IndexedDB
     const actionsDiv = document.createElement('div');
     actionsDiv.classList.add('event-card__actions');
 
@@ -301,7 +300,7 @@ function renderEventsGrid(container, items, onAfterFavoriteChange) {
 }
 
 // =========================================================================
-// Завантаження даних з Nager.Date API з кешуванням у пам'яті (Практикум 9)
+// Завантаження даних з власного локального сервера /api/events (Практикум 14)
 // =========================================================================
 
 async function ensureEventsLoaded(forceReload = false) {
@@ -321,18 +320,19 @@ async function ensureEventsLoaded(forceReload = false) {
 
     const apiEvents = data.map((item, index) => {
       const parsedDate = new Date(item.date);
+      const cat = item.category || 'exhibition';
       return {
-        id: `ua-holiday-${item.date}-${index}`,
+        id: item.id || `event-${index + 1}`,
         rawDate: item.date,
-        title: item.localName,
-        category: 'exhibition',
-        categoryLabel: 'Міське свято',
+        title: item.localName || item.title,
+        category: cat,
+        categoryLabel: item.categoryLabel || categoryMeta[cat]?.label || 'Міське свято',
         day: String(parsedDate.getDate()).padStart(2, '0'),
         month: ukrainianMonths[parsedDate.getMonth()],
-        time: '10:00',
-        location: 'Центральні міські локації',
-        img: 'assets/img/art.jpg',
-        description: `Загальноміська подія: ${item.name} (${item.localName}). Святкові заходи та культурна програма.`
+        time: item.time || '10:00',
+        location: item.location || 'Центральні міські локації',
+        img: item.img || categoryMeta[cat]?.img || 'assets/img/art.jpg',
+        description: item.description || `Загальноміська подія: ${item.name} (${item.localName}).`
       };
     });
 
@@ -340,9 +340,9 @@ async function ensureEventsLoaded(forceReload = false) {
     isDataLoaded = true;
     return { ok: true };
   } catch (error) {
-    console.error('Помилка завантаження API:', error);
+    console.error('Помилка завантаження з локального API:', error);
     const msg = !navigator.onLine
-      ? 'Не вдалося отримати дані. Перевірте з’єднання з інтернетом (Offline).'
+      ? 'Не вдалося отримати дані. Перевірте з’єднання або запуск сервера Node.js.'
       : (error.message || 'Дані про події не знайдено');
     return { ok: false, error: msg };
   }
@@ -352,14 +352,12 @@ async function ensureEventsLoaded(forceReload = false) {
 // SPA-МАРШРУТИЗАЦІЯ (Hash-based routing: /, /events/:id, /saved, 404)
 // =========================================================================
 
-// Таблиця маршрутів SPA застосунку «Афіша культурних подій міста» (Варіант 5)
 const routes = [
   { path: '/', view: renderHomeView },
   { path: '/events/:id', view: renderEventDetailView },
   { path: '/saved', view: renderSavedView }
 ];
 
-// Зіставлення поточного шляху з патернами маршрутів та витягування параметрів (:id)
 function matchRoute(path) {
   const pathParts = path.split('/').filter(Boolean);
 
@@ -384,7 +382,6 @@ function matchRoute(path) {
   return null;
 }
 
-// Підсвічування активного пункту в навігаційному меню
 function updateActiveNavLink(currentPath) {
   document.querySelectorAll('.nav-link').forEach(link => {
     const targetRoute = link.getAttribute('data-route');
@@ -396,7 +393,6 @@ function updateActiveNavLink(currentPath) {
   });
 }
 
-// View 1: Головна сторінка «/» — фільтри, форма додавання та сітка найближчих подій
 async function renderHomeView() {
   appContainer.innerHTML = `
     <section id="filters" class="section-filters">
@@ -464,9 +460,8 @@ async function renderHomeView() {
     renderEventsGrid(gridEl, filtered, refreshHomeGrid);
   }
 
-  // Завантаження даних (якщо вже є в кеші — без повторного запиту)
   if (!isDataLoaded) {
-    statusEl.textContent = 'Завантаження подій із сервера...';
+    statusEl.textContent = 'Завантаження подій із локального сервера...';
     statusEl.className = 'status-message loading';
     reloadBtn.disabled = true;
 
@@ -484,7 +479,6 @@ async function renderHomeView() {
 
   refreshHomeGrid();
 
-  // Фільтрація категорій
   document.querySelector('#category-filters').addEventListener('click', (e) => {
     const btn = e.target.closest('.btn-filter');
     if (!btn) return;
@@ -494,9 +488,8 @@ async function renderHomeView() {
     refreshHomeGrid();
   });
 
-  // Кнопка примусового оновлення з API
   reloadBtn.addEventListener('click', async () => {
-    statusEl.textContent = 'Завантаження подій із сервера...';
+    statusEl.textContent = 'Завантаження подій із локального сервера...';
     statusEl.className = 'status-message loading';
     reloadBtn.disabled = true;
     events = events.filter(e => e.id.startsWith('custom-'));
@@ -515,14 +508,12 @@ async function renderHomeView() {
     refreshHomeGrid();
   });
 
-  // Пауза/відновлення CSS-анімації
   toggleAnimBtn.addEventListener('click', () => {
     animationsPaused = !animationsPaused;
     gridEl.classList.toggle('animations-paused', animationsPaused);
     toggleAnimBtn.textContent = animationsPaused ? 'Відновити анімацію' : 'Пауза анімації';
   });
 
-  // Валідація та додавання нової події через форму
   const formEl = document.querySelector('#add-event-form');
   const titleEl = document.querySelector('#event-title');
   const titleErrEl = document.querySelector('#title-error');
@@ -578,14 +569,12 @@ async function renderHomeView() {
   });
 }
 
-// View 2: Сторінка деталей події «/events/:id» без повторного мережевого запиту
 async function renderEventDetailView(params) {
   if (!isDataLoaded) {
     appContainer.innerHTML = '<p class="events-summary">Завантаження інформації про подію...</p>';
     await ensureEventsLoaded(false);
   }
 
-  // Пошук події у кешованому масиві events або в збережених подіях IndexedDB
   let eventItem = events.find(item => item.id === params.id);
 
   if (!eventItem) {
@@ -650,7 +639,6 @@ async function renderEventDetailView(params) {
   });
 }
 
-// View 3: Сторінка збережених подій «/saved» зі сховища savedEvents в IndexedDB
 async function renderSavedView() {
   await syncSavedCache();
 
@@ -667,7 +655,6 @@ async function renderSavedView() {
 
   const savedGrid = document.querySelector('#saved-grid');
 
-  // Адаптація записів з IndexedDB { id, date, name, location } для повторного використання renderEventsGrid()
   const mappedSavedItems = savedEventsCache.map(saved => {
     const existingFull = events.find(e => e.id === saved.id);
     if (existingFull) return existingFull;
@@ -691,7 +678,6 @@ async function renderSavedView() {
   renderEventsGrid(savedGrid, mappedSavedItems, () => renderSavedView());
 }
 
-// View 4: Обробка неіснуючого маршруту (сторінка 404)
 function renderNotFoundView() {
   appContainer.innerHTML = `
     <section class="not-found-box">
@@ -702,7 +688,6 @@ function renderNotFoundView() {
   `;
 }
 
-// Головна функція маршрутизатора: визначає поточний хеш та рендерить відповідну view
 async function router() {
   const path = location.hash.slice(1) || '/';
   updateActiveNavLink(path);
@@ -715,7 +700,6 @@ async function router() {
   }
 }
 
-// Перехоплення кліків по внутрішніх посиланнях із атрибутом data-link
 document.addEventListener('click', (event) => {
   const link = event.target.closest('a[data-link]');
   if (!link) return;
@@ -729,10 +713,8 @@ document.addEventListener('click', (event) => {
   }
 });
 
-// Відстеження зміни маршруту та кнопок «Назад» / «Вперед» браузера
 window.addEventListener('hashchange', router);
 
-// Ініціалізація сховищ та запуск SPA-роутера при завантаженні сторінки
 async function initSPA() {
   try {
     await migrateFromLocalStorageIfNeeded();
