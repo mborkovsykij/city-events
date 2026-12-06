@@ -1,6 +1,5 @@
-console.log('js/app.js підключено (SPA + локальний Node.js API)');
+console.log('js/app.js підключено (SPA + локальний Node.js API + XSS захист)');
 
-// Перемикання fetch на власний локальний ендпоінт Node.js / Express (Практикум 14, Варіант 5)
 const API_URL = '/api/events';
 
 const LS_SAVED_KEY = 'savedEvents_v5';
@@ -10,7 +9,6 @@ const DB_VERSION = 1;
 const STORE_NAME = 'savedEvents';
 const HORIZON_DAYS = 90;
 
-// Кеш подій у пам'яті: дозволяє відкривати /events/:id без повторного fetch-запиту
 let events = [];
 let isDataLoaded = false;
 let savedEventsCache = [];
@@ -29,6 +27,31 @@ const categoryMeta = {
   theatre: { label: 'Театр', img: 'assets/img/theatre.jpg' },
   exhibition: { label: 'Виставка / Свято', img: 'assets/img/art.jpg' }
 };
+
+// =========================================================================
+// ЗАХИСТ ВІД XSS (Практикум 15): екранування HTML-символів та перевірка URL
+// =========================================================================
+
+// Екранування небезпечних символів перед підстановкою даних користувача чи API у розмітку
+function escapeHtml(str) {
+  const map = {
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  };
+  return String(str ?? '').replace(/[&<>"']/g, (ch) => map[ch]);
+}
+
+// Перевірка безпечності шляху зображення (блокування схем javascript: або data:text/html)
+function sanitizeImageUrl(url) {
+  const value = String(url ?? '').trim();
+  if (value.startsWith('assets/') || value.startsWith('./assets/') || value.startsWith('https://')) {
+    return value;
+  }
+  return 'assets/img/art.jpg';
+}
 
 // =========================================================================
 // Робота з localStorage та IndexedDB (Практикум 11)
@@ -129,6 +152,7 @@ async function toggleFavoriteEvent(eventItem) {
   if (exists) {
     await deleteSavedEventFromDB(eventItem.id);
   } else {
+    // Зберігаємо лише публічні поля домену без персональних чи чутливих даних
     const record = {
       id: eventItem.id,
       date: eventItem.rawDate,
@@ -142,7 +166,7 @@ async function toggleFavoriteEvent(eventItem) {
 }
 
 // =========================================================================
-// Розрахунок прогрес-індикатора та повторно використовуваний рендер карток
+// Розрахунок прогрес-індикатора та безпечний рендер карток (textContent)
 // =========================================================================
 
 function calculateEventCountdown(rawDate) {
@@ -173,6 +197,7 @@ function calculateEventCountdown(rawDate) {
   };
 }
 
+// Безпечний рендеринг через document.createElement та textContent (захист від XSS)
 function renderEventsGrid(container, items, onAfterFavoriteChange) {
   container.innerHTML = '';
 
@@ -230,7 +255,7 @@ function renderEventsGrid(container, items, onAfterFavoriteChange) {
     figure.classList.add('event-card__figure');
 
     const img = document.createElement('img');
-    img.src = item.img;
+    img.src = sanitizeImageUrl(item.img);
     img.alt = item.title;
     img.classList.add('event-card__img');
 
@@ -300,7 +325,7 @@ function renderEventsGrid(container, items, onAfterFavoriteChange) {
 }
 
 // =========================================================================
-// Завантаження даних з власного локального сервера /api/events (Практикум 14)
+// Завантаження даних з локального сервера /api/events
 // =========================================================================
 
 async function ensureEventsLoaded(forceReload = false) {
@@ -320,7 +345,7 @@ async function ensureEventsLoaded(forceReload = false) {
 
     const apiEvents = data.map((item, index) => {
       const parsedDate = new Date(item.date);
-      const cat = item.category || 'exhibition';
+      const cat = categoryMeta[item.category] ? item.category : 'exhibition';
       return {
         id: item.id || `event-${index + 1}`,
         rawDate: item.date,
@@ -331,7 +356,7 @@ async function ensureEventsLoaded(forceReload = false) {
         month: ukrainianMonths[parsedDate.getMonth()],
         time: item.time || '10:00',
         location: item.location || 'Центральні міські локації',
-        img: item.img || categoryMeta[cat]?.img || 'assets/img/art.jpg',
+        img: sanitizeImageUrl(item.img || categoryMeta[cat]?.img),
         description: item.description || `Загальноміська подія: ${item.name} (${item.localName}).`
       };
     });
@@ -349,7 +374,7 @@ async function ensureEventsLoaded(forceReload = false) {
 }
 
 // =========================================================================
-// SPA-МАРШРУТИЗАЦІЯ (Hash-based routing: /, /events/:id, /saved, 404)
+// SPA-МАРШРУТИЗАЦІЯ (Hash-based routing із екрануванням динамічних даних)
 // =========================================================================
 
 const routes = [
@@ -569,6 +594,7 @@ async function renderHomeView() {
   });
 }
 
+// View 2 (ВИПРАВЛЕНО XSS): усі динамічні дані екрануються через escapeHtml() перед вставкою в innerHTML
 async function renderEventDetailView(params) {
   if (!isDataLoaded) {
     appContainer.innerHTML = '<p class="events-summary">Завантаження інформації про подію...</p>';
@@ -605,24 +631,35 @@ async function renderEventDetailView(params) {
   const countdown = calculateEventCountdown(eventItem.rawDate);
   const isSaved = savedEventsCache.some(s => s.id === eventItem.id);
 
+  // Застосовуємо escapeHtml() до кожного поля, що надійшло від користувача або з API
+  const safeTitle = escapeHtml(eventItem.title);
+  const safeCategory = escapeHtml(eventItem.category);
+  const safeCategoryLabel = escapeHtml(eventItem.categoryLabel);
+  const safeDate = escapeHtml(eventItem.rawDate);
+  const safeTime = escapeHtml(eventItem.time);
+  const safeLocation = escapeHtml(eventItem.location);
+  const safeId = escapeHtml(eventItem.id);
+  const safeDescription = escapeHtml(eventItem.description);
+  const safeImg = escapeHtml(sanitizeImageUrl(eventItem.img));
+
   appContainer.innerHTML = `
     <article class="event-detail-card event-card--animated">
       <div class="event-detail-card__top">
-        <span class="badge badge--${eventItem.category}">${eventItem.categoryLabel}</span>
-        <span class="days-progress__badge--soon">${countdown.label}</span>
+        <span class="badge badge--${safeCategory}">${safeCategoryLabel}</span>
+        <span class="days-progress__badge--soon">${escapeHtml(countdown.label)}</span>
       </div>
 
-      <h2 class="event-detail-card__title">${eventItem.title}</h2>
-      <img src="${eventItem.img}" alt="${eventItem.title}" class="event-detail-card__img">
+      <h2 class="event-detail-card__title">${safeTitle}</h2>
+      <img src="${safeImg}" alt="${safeTitle}" class="event-detail-card__img">
 
       <div class="event-detail-card__meta">
-        <div><strong>Дата проведення:</strong> ${eventItem.rawDate}</div>
-        <div><strong>Час початку:</strong> ${eventItem.time}</div>
-        <div><strong>Місце проведення:</strong> ${eventItem.location}</div>
-        <div><strong>Ідентифікатор маршруту:</strong> ${eventItem.id}</div>
+        <div><strong>Дата проведення:</strong> ${safeDate}</div>
+        <div><strong>Час початку:</strong> ${safeTime}</div>
+        <div><strong>Місце проведення:</strong> ${safeLocation}</div>
+        <div><strong>Ідентифікатор маршруту:</strong> ${safeId}</div>
       </div>
 
-      <p>${eventItem.description}</p>
+      <p>${safeDescription}</p>
 
       <div class="event-detail-card__actions">
         <a href="#/" data-link class="btn-back-link">&larr; Назад до списку подій</a>
@@ -679,10 +716,11 @@ async function renderSavedView() {
 }
 
 function renderNotFoundView() {
+  const safeHash = escapeHtml(location.hash);
   appContainer.innerHTML = `
     <section class="not-found-box">
       <h2>404 — Сторінку не знайдено</h2>
-      <p>Запитаний маршрут <strong>${location.hash}</strong> не існує в застосунку.</p>
+      <p>Запитаний маршрут <strong>${safeHash}</strong> не існує в застосунку.</p>
       <a href="#/" data-link class="btn-back-link">Повернутися на головну сторінку</a>
     </section>
   `;
